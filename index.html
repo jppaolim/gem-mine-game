@@ -1,0 +1,979 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mine aux Gemmes</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f7f5ea;
+      --muted: #cfc7ad;
+      --panel: rgba(23, 27, 31, .78);
+      --line: rgba(255, 255, 255, .18);
+      --accent: #62d48f;
+      --danger: #ff6b62;
+      --gold: #ffd166;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #10151b;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: linear-gradient(#8ec7f0 0 42%, #557a60 42% 100%);
+      cursor: crosshair;
+    }
+
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: minmax(260px, 360px) 1fr minmax(250px, 320px);
+      grid-template-rows: auto 1fr auto;
+      gap: 12px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, .2);
+      backdrop-filter: blur(12px);
+    }
+
+    .stats {
+      padding: 12px;
+      display: grid;
+      gap: 9px;
+      align-self: start;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 14px;
+      line-height: 1.25;
+    }
+
+    .label { color: var(--muted); }
+    .value { font-weight: 800; }
+
+    .bar {
+      height: 14px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, .12);
+      border: 1px solid rgba(255, 255, 255, .16);
+      border-radius: 7px;
+    }
+
+    .fill {
+      height: 100%;
+      width: 100%;
+      transform-origin: left center;
+      background: linear-gradient(90deg, #82e386, #f6e36b);
+      transition: transform .08s linear;
+    }
+
+    .shop {
+      grid-column: 3;
+      padding: 12px;
+      align-self: start;
+      pointer-events: auto;
+    }
+
+    .shop h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      letter-spacing: 0;
+    }
+
+    .buy {
+      width: 100%;
+      min-height: 48px;
+      margin-top: 8px;
+      color: var(--ink);
+      background: rgba(255, 255, 255, .09);
+      border: 1px solid rgba(255, 255, 255, .18);
+      border-radius: 8px;
+      display: grid;
+      grid-template-columns: 32px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      padding: 8px 10px;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .buy:hover { background: rgba(255, 255, 255, .14); }
+    .buy:disabled {
+      color: rgba(247, 245, 234, .42);
+      cursor: not-allowed;
+    }
+
+    .icon {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .12);
+      font-weight: 900;
+    }
+
+    .buy strong {
+      display: block;
+      font-size: 14px;
+    }
+
+    .buy span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    .toast {
+      grid-column: 2;
+      grid-row: 3;
+      justify-self: center;
+      align-self: end;
+      padding: 10px 14px;
+      max-width: min(680px, calc(100vw - 32px));
+      text-align: center;
+      color: var(--ink);
+      font-weight: 700;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: .18s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .help {
+      grid-column: 1 / 4;
+      grid-row: 3;
+      justify-self: start;
+      align-self: end;
+      padding: 10px 12px;
+      max-width: min(760px, calc(100vw - 32px));
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .danger {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      box-shadow: inset 0 0 100px rgba(255, 71, 71, .5);
+      transition: opacity .12s linear;
+    }
+
+    .danger.on { opacity: 1; }
+
+    @media (max-width: 860px) {
+      .hud {
+        padding: 12px;
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto 1fr auto;
+        gap: 8px;
+      }
+
+      .stats {
+        width: min(100%, 450px);
+        padding: 10px;
+        gap: 6px;
+      }
+
+      .bar {
+        height: 10px;
+      }
+
+      .shop {
+        grid-column: 1;
+        grid-row: 2;
+        width: min(100%, 360px);
+        padding: 8px;
+      }
+
+      .shop h2 {
+        margin-bottom: 6px;
+        font-size: 14px;
+      }
+
+      .buy {
+        min-height: 38px;
+        margin-top: 6px;
+        padding: 6px 8px;
+        grid-template-columns: 26px 1fr auto;
+      }
+
+      .icon {
+        width: 24px;
+        height: 24px;
+      }
+
+      .buy strong {
+        font-size: 12px;
+      }
+
+      .buy span {
+        font-size: 11px;
+      }
+
+      .help {
+        grid-column: 1;
+        font-size: 12px;
+        padding: 8px 10px;
+        max-width: min(520px, calc(100vw - 24px));
+      }
+
+      .toast {
+        grid-column: 1;
+        max-width: min(520px, calc(100vw - 24px));
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" aria-label="Jeu Mine aux Gemmes"></canvas>
+
+  <div class="hud">
+    <section class="panel stats">
+      <div class="row"><span class="label">Argent</span><span class="value" id="money">0</span></div>
+      <div class="row"><span class="label">Sac</span><span class="value" id="bag">0 / 8</span></div>
+      <div class="row"><span class="label">Profondeur</span><span class="value" id="depth">Palier 1</span></div>
+      <div class="row"><span class="label">Pioche</span><span class="value" id="pickaxe">Bois</span></div>
+      <div>
+        <div class="row"><span class="label">Vie du sol</span><span class="value" id="tileHp">-</span></div>
+        <div class="bar"><div class="fill" id="tileFill"></div></div>
+      </div>
+      <div>
+        <div class="row"><span class="label">Danger</span><span class="value" id="dangerText">calme</span></div>
+        <div class="bar"><div class="fill" id="dangerFill"></div></div>
+      </div>
+    </section>
+
+    <section class="panel shop">
+      <h2>Boutique de la base</h2>
+      <button class="buy" id="buyPick">
+        <span class="icon">⛏</span>
+        <span><strong>Améliorer la pioche</strong><span id="pickCost">Coût : 35</span></span>
+        <b>1</b>
+      </button>
+      <button class="buy" id="buyBoots">
+        <span class="icon">↟</span>
+        <span><strong>Vitesse de remontée</strong><span id="bootsCost">Coût : 30</span></span>
+        <b>2</b>
+      </button>
+      <button class="buy" id="sellBtn">
+        <span class="icon">$</span>
+        <span><strong>Vendre les pierres</strong><span>Seulement dans la base</span></span>
+        <b>V</b>
+      </button>
+    </section>
+
+    <div class="panel help">
+      Déplacement : WASD ou flèches. Maintenir Espace : miner sous les pieds. Souris : orienter le mineur vers une zone. À la base, V vend les pierres. 1 améliore la pioche, 2 améliore la vitesse. Si le mineur rouge te touche, retour à la base et sac perdu.
+    </div>
+    <div class="panel toast" id="toast"></div>
+  </div>
+  <div class="danger" id="dangerOverlay"></div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const ui = {
+      money: document.getElementById("money"),
+      bag: document.getElementById("bag"),
+      depth: document.getElementById("depth"),
+      pickaxe: document.getElementById("pickaxe"),
+      tileHp: document.getElementById("tileHp"),
+      tileFill: document.getElementById("tileFill"),
+      dangerText: document.getElementById("dangerText"),
+      dangerFill: document.getElementById("dangerFill"),
+      pickCost: document.getElementById("pickCost"),
+      bootsCost: document.getElementById("bootsCost"),
+      buyPick: document.getElementById("buyPick"),
+      buyBoots: document.getElementById("buyBoots"),
+      sellBtn: document.getElementById("sellBtn"),
+      toast: document.getElementById("toast"),
+      dangerOverlay: document.getElementById("dangerOverlay")
+    };
+
+    const TILE_W = 84;
+    const TILE_H = 42;
+    const GRID = 13;
+    const CENTER = Math.floor(GRID / 2);
+    const BASE_Y = -5.5;
+    const keys = new Set();
+    const mouse = { x: 0, y: 0 };
+
+    const pickaxes = [
+      { name: "Bois", power: 10, cost: 35 },
+      { name: "Pierre", power: 18, cost: 95 },
+      { name: "Fer", power: 32, cost: 240 },
+      { name: "Or", power: 50, cost: 620 },
+      { name: "Diamant", power: 80, cost: 1400 },
+      { name: "Étoile", power: 125, cost: Infinity }
+    ];
+
+    const gemFamilies = [
+      { name: "Quartz", color: "#e8f0ff", value: 8 },
+      { name: "Améthyste", color: "#b487ff", value: 16 },
+      { name: "Saphir", color: "#4da1ff", value: 28 },
+      { name: "Émeraude", color: "#37d47b", value: 45 },
+      { name: "Rubis", color: "#ff4f66", value: 70 },
+      { name: "Diamant", color: "#9bf7ff", value: 110 },
+      { name: "Opale soleil", color: "#ffd166", value: 180 },
+      { name: "Éclat galaxie", color: "#ff7ee7", value: 290 }
+    ];
+
+    const layerThemes = [
+      { name: "Terre à herbe", top: "#6fbe64", side: "#8a5a35", crack: "#5b3f2c" },
+      { name: "Terre profonde", top: "#9a7248", side: "#6b442d", crack: "#3d2b22" },
+      { name: "Pierre grise", top: "#7d858e", side: "#59616c", crack: "#363d44" },
+      { name: "Pierre bleue", top: "#667f99", side: "#43566d", crack: "#2d3c4d" },
+      { name: "Cristal noir", top: "#484b60", side: "#303241", crack: "#1f202c" },
+      { name: "Roche rouge", top: "#8b4f4d", side: "#5e3336", crack: "#3b2026" },
+      { name: "Grotte étoilée", top: "#4e4b77", side: "#31304e", crack: "#201f36" }
+    ];
+
+    const state = {
+      money: 0,
+      pickLevel: 0,
+      boots: 0,
+      bestDepth: 1,
+      deaths: 0,
+      player: { x: 0, y: BASE_Y, radius: .34, facing: 0, bag: [] },
+      enemy: null,
+      drops: [],
+      particles: [],
+      messageUntil: 0,
+      message: "Bienvenue à la base : va vers la mine et garde Espace pour creuser.",
+      miningPulse: 0,
+      camera: { x: 0, y: -1.5 },
+      time: 0
+    };
+
+    const grid = [];
+    for (let y = 0; y < GRID; y++) {
+      const row = [];
+      for (let x = 0; x < GRID; x++) row.push(makeTile(x, y, 1));
+      grid.push(row);
+    }
+
+    function makeTile(x, y, depth) {
+      const rarityBoost = Math.min(7, Math.floor((depth - 1) / 2));
+      const hasGem = Math.random() < Math.min(.22 + depth * .035, .76);
+      const gemIndex = hasGem ? clamp(rarityBoost + weightedRare(depth), 0, gemFamilies.length - 1) : -1;
+      const maxHp = Math.round(70 + depth * 34 + Math.pow(depth, 1.35) * 12);
+      return { x, y, depth, hp: maxHp, maxHp, gemIndex, dug: 0, sparkle: Math.random() * Math.PI * 2 };
+    }
+
+    function weightedRare(depth) {
+      const r = Math.random();
+      if (r > .985 - depth * .006) return 4;
+      if (r > .94 - depth * .01) return 3;
+      if (r > .82 - depth * .012) return 2;
+      if (r > .58 - depth * .012) return 1;
+      return 0;
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function resize() {
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      canvas.width = Math.floor(innerWidth * dpr);
+      canvas.height = Math.floor(innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    addEventListener("resize", resize);
+    resize();
+
+    addEventListener("keydown", (event) => {
+      keys.add(event.code);
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
+      if (event.code === "Digit1") buyPickaxe();
+      if (event.code === "Digit2") buyBoots();
+      if (event.code === "KeyV") sellGems();
+    });
+
+    addEventListener("keyup", (event) => keys.delete(event.code));
+    canvas.addEventListener("mousemove", (event) => {
+      mouse.x = event.clientX;
+      mouse.y = event.clientY;
+    });
+
+    ui.buyPick.addEventListener("click", buyPickaxe);
+    ui.buyBoots.addEventListener("click", buyBoots);
+    ui.sellBtn.addEventListener("click", sellGems);
+
+    function toScreen(x, y, z = 0) {
+      const cx = innerWidth * .5;
+      const cy = innerHeight * .48;
+      const sx = (x - state.camera.x - (y - state.camera.y)) * TILE_W / 2 + cx;
+      const sy = (x - state.camera.x + y - state.camera.y) * TILE_H / 2 + cy - z;
+      return { x: sx, y: sy };
+    }
+
+    function screenToWorld(sx, sy) {
+      const cx = innerWidth * .5;
+      const cy = innerHeight * .48;
+      const ix = (sx - cx) / (TILE_W / 2);
+      const iy = (sy - cy) / (TILE_H / 2);
+      return {
+        x: (ix + iy) / 2 + state.camera.x,
+        y: (iy - ix) / 2 + state.camera.y
+      };
+    }
+
+    function tileAtWorld(x, y) {
+      const gx = Math.floor(x + CENTER + .5);
+      const gy = Math.floor(y + CENTER + .5);
+      if (gx < 0 || gy < 0 || gx >= GRID || gy >= GRID) return null;
+      return grid[gy][gx];
+    }
+
+    function tileCenter(tile) {
+      return { x: tile.x - CENTER, y: tile.y - CENTER };
+    }
+
+    function inBase() {
+      return Math.abs(state.player.x) < 2.2 && state.player.y < -3.8;
+    }
+
+    function inMine() {
+      return state.player.y > -3.2 && Math.abs(state.player.x) < CENTER + .6 && state.player.y < CENTER + .8;
+    }
+
+    function currentTile() {
+      return inMine() ? tileAtWorld(state.player.x, state.player.y) : null;
+    }
+
+    function showMessage(text, seconds = 2) {
+      state.message = text;
+      state.messageUntil = state.time + seconds;
+      ui.toast.textContent = text;
+      ui.toast.classList.add("show");
+    }
+
+    function buyPickaxe() {
+      if (!inBase()) return showMessage("Retourne à la base pour améliorer la pioche.");
+      const next = pickaxes[state.pickLevel + 1];
+      if (!next) return;
+      const cost = pickaxes[state.pickLevel].cost;
+      if (state.money < cost) return showMessage("Pas assez d'argent pour cette pioche.");
+      state.money -= cost;
+      state.pickLevel++;
+      showMessage(`Nouvelle pioche : ${pickaxes[state.pickLevel].name} !`);
+    }
+
+    function buyBoots() {
+      if (!inBase()) return showMessage("Retourne à la base pour acheter de la vitesse.");
+      const cost = Math.round(30 * Math.pow(1.9, state.boots));
+      if (state.money < cost) return showMessage("Pas assez d'argent pour courir plus vite.");
+      state.money -= cost;
+      state.boots++;
+      showMessage(`Vitesse +${state.boots}. Parfait pour fuir.`);
+    }
+
+    function sellGems() {
+      if (!inBase()) return showMessage("Retourne dans la base pour vendre les pierres.");
+      if (!state.player.bag.length) return showMessage("Ton sac est vide.");
+      const total = state.player.bag.reduce((sum, gem) => sum + gem.value, 0);
+      state.money += total;
+      state.player.bag = [];
+      calmEnemy();
+      showMessage(`Vendu pour ${total} pièces !`);
+    }
+
+    function spawnEnemy() {
+      if (state.enemy) return;
+      const edge = Math.random() < .5 ? -CENTER - 1 : CENTER + 1;
+      state.enemy = {
+        x: edge,
+        y: CENTER + .8,
+        speed: .95 + state.bestDepth * .055,
+        hitCooldown: 0
+      };
+      showMessage("Un mineur voleur arrive ! Remonte à la base ou fuis.", 2.4);
+    }
+
+    function calmEnemy() {
+      state.enemy = null;
+      ui.dangerOverlay.classList.remove("on");
+    }
+
+    function hurtPlayer() {
+      const lost = state.player.bag.length;
+      state.player.x = 0;
+      state.player.y = BASE_Y;
+      state.player.bag = [];
+      state.deaths++;
+      calmEnemy();
+      showMessage(lost ? `Touché ! Sac perdu (${lost} pierres). Retour à la base.` : "Touché ! Retour à la base.");
+    }
+
+    function mine(dt) {
+      const tile = currentTile();
+      if (!tile) return;
+      const targetWorld = screenToWorld(mouse.x, mouse.y);
+      const targetTile = tileAtWorld(targetWorld.x, targetWorld.y);
+      const canAim = targetTile && Math.abs(targetTile.x - tile.x) <= 1 && Math.abs(targetTile.y - tile.y) <= 1;
+      const mined = canAim ? targetTile : tile;
+      const damage = pickaxes[state.pickLevel].power * dt * 5.8;
+      mined.hp -= damage;
+      state.miningPulse += dt * 18;
+
+      const center = tileCenter(mined);
+      if (Math.random() < dt * 12) {
+        state.particles.push({
+          x: center.x + (Math.random() - .5) * .65,
+          y: center.y + (Math.random() - .5) * .65,
+          z: 18 + Math.random() * 22,
+          vx: (Math.random() - .5) * .6,
+          vy: (Math.random() - .5) * .6,
+          vz: 35 + Math.random() * 45,
+          life: .55,
+          color: layerThemes[(mined.depth - 1) % layerThemes.length].crack
+        });
+      }
+
+      if (mined.hp <= 0) breakTile(mined);
+    }
+
+    function breakTile(tile) {
+      const center = tileCenter(tile);
+      const depth = tile.depth;
+      if (tile.gemIndex >= 0) {
+        const family = gemFamilies[tile.gemIndex];
+        const value = Math.round(family.value * (1 + depth * .22));
+        const drop = {
+          x: center.x,
+          y: center.y,
+          z: 20,
+          gem: { name: family.name, color: family.color, value, depth },
+          bob: Math.random() * 10
+        };
+        state.drops.push(drop);
+        showMessage(`${family.name} trouvé ! Valeur ${value}.`);
+        if (Math.random() < .6 || state.player.bag.length > 2) spawnEnemy();
+      } else if (Math.random() < .25) {
+        state.money += 1;
+      }
+
+      tile.depth++;
+      state.bestDepth = Math.max(state.bestDepth, tile.depth);
+      const next = makeTile(tile.x, tile.y, tile.depth);
+      tile.hp = next.maxHp;
+      tile.maxHp = next.maxHp;
+      tile.gemIndex = next.gemIndex;
+      tile.dug = clamp(tile.dug + .12, 0, .75);
+      tile.sparkle = next.sparkle;
+    }
+
+    function update(dt) {
+      state.time += dt;
+      const p = state.player;
+      const boost = inBase() ? 1.25 : 1;
+      const speed = (2.6 + state.boots * .34) * boost;
+      let dx = 0;
+      let dy = 0;
+      if (keys.has("KeyW") || keys.has("ArrowUp")) dy -= 1;
+      if (keys.has("KeyS") || keys.has("ArrowDown")) dy += 1;
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
+      if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
+      if (dx || dy) {
+        const len = Math.hypot(dx, dy);
+        p.x += dx / len * speed * dt;
+        p.y += dy / len * speed * dt;
+        p.facing = Math.atan2(dy, dx);
+      } else {
+        const target = screenToWorld(mouse.x, mouse.y);
+        p.facing = Math.atan2(target.y - p.y, target.x - p.x);
+      }
+
+      p.x = clamp(p.x, -CENTER - .2, CENTER + .2);
+      p.y = clamp(p.y, BASE_Y - .2, CENTER + 1);
+
+      if (keys.has("Space")) mine(dt);
+
+      for (let i = state.drops.length - 1; i >= 0; i--) {
+        const drop = state.drops[i];
+        drop.bob += dt * 5;
+        if (Math.hypot(drop.x - p.x, drop.y - p.y) < .55) {
+          if (p.bag.length >= 8 + state.boots) {
+            showMessage("Sac plein : retourne vendre à la base.");
+            continue;
+          }
+          p.bag.push(drop.gem);
+          state.drops.splice(i, 1);
+          showMessage(`${drop.gem.name} dans le sac.`);
+          if (Math.random() < .45) spawnEnemy();
+        }
+      }
+
+      if (state.enemy) updateEnemy(dt);
+      updateParticles(dt);
+
+      state.camera.x += (p.x - state.camera.x) * Math.min(1, dt * 4);
+      state.camera.y += (p.y - 1.4 - state.camera.y) * Math.min(1, dt * 4);
+
+      if (state.time > state.messageUntil) ui.toast.classList.remove("show");
+      updateUi();
+    }
+
+    function updateEnemy(dt) {
+      const enemy = state.enemy;
+      const p = state.player;
+      const dx = p.x - enemy.x;
+      const dy = p.y - enemy.y;
+      const dist = Math.max(.001, Math.hypot(dx, dy));
+      const carrying = p.bag.length > 0 ? .22 : 0;
+      enemy.speed += dt * (.018 + state.bestDepth * .0015);
+      enemy.x += dx / dist * (enemy.speed + carrying) * dt;
+      enemy.y += dy / dist * (enemy.speed + carrying) * dt;
+
+      if (dist < .62) hurtPlayer();
+      ui.dangerOverlay.classList.toggle("on", dist < 2.6);
+    }
+
+    function updateParticles(dt) {
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.vz -= 150 * dt;
+        p.life -= dt;
+        if (p.life <= 0 || p.z < 0) state.particles.splice(i, 1);
+      }
+    }
+
+    function updateUi() {
+      const tile = currentTile();
+      ui.money.textContent = `${state.money} pièces`;
+      ui.bag.textContent = `${state.player.bag.length} / ${8 + state.boots}`;
+      ui.depth.textContent = `Palier ${state.bestDepth}`;
+      ui.pickaxe.textContent = pickaxes[state.pickLevel].name;
+      ui.tileHp.textContent = tile ? `${Math.max(0, Math.ceil(tile.hp))} / ${tile.maxHp}` : "base";
+      ui.tileFill.style.transform = `scaleX(${tile ? clamp(tile.hp / tile.maxHp, 0, 1) : 1})`;
+      ui.dangerText.textContent = state.enemy ? "mineur voleur !" : "calme";
+      ui.dangerFill.style.transform = `scaleX(${state.enemy ? 1 : 0})`;
+      ui.dangerFill.style.background = state.enemy ? "linear-gradient(90deg, #ffd166, #ff6b62)" : "linear-gradient(90deg, #82e386, #f6e36b)";
+
+      const pickCost = pickaxes[state.pickLevel].cost;
+      ui.pickCost.textContent = Number.isFinite(pickCost) ? `Coût : ${pickCost}` : "Pioche max";
+      ui.buyPick.disabled = !inBase() || !Number.isFinite(pickCost) || state.money < pickCost;
+
+      const bootsCost = Math.round(30 * Math.pow(1.9, state.boots));
+      ui.bootsCost.textContent = `Coût : ${bootsCost}`;
+      ui.buyBoots.disabled = !inBase() || state.money < bootsCost;
+      ui.sellBtn.disabled = !inBase() || !state.player.bag.length;
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      drawSky();
+      drawBase();
+      drawMine();
+      drawDrops();
+      drawActors();
+      drawParticles();
+      drawReticle();
+      requestAnimationFrame(loop);
+    }
+
+    function drawSky() {
+      const groundY = innerHeight * .43;
+      ctx.fillStyle = "#94cff2";
+      ctx.fillRect(0, 0, innerWidth, groundY);
+      ctx.fillStyle = "#d9f4ff";
+      ctx.beginPath();
+      ctx.arc(innerWidth * .78, 82, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#567e5f";
+      ctx.fillRect(0, groundY, innerWidth, innerHeight - groundY);
+    }
+
+    function drawBase() {
+      const b = toScreen(0, BASE_Y + .4);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      drawIsoRect(0, 0, 250, 120, "#d6b876", "#a47f4f", "#89663e");
+      ctx.fillStyle = "#6d4f39";
+      ctx.fillRect(-62, -112, 124, 80);
+      ctx.fillStyle = "#8b2e38";
+      ctx.beginPath();
+      ctx.moveTo(-76, -112);
+      ctx.lineTo(0, -160);
+      ctx.lineTo(76, -112);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#f7e1a0";
+      ctx.font = "800 15px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText("BASE", 0, -76);
+      ctx.restore();
+    }
+
+    function drawMine() {
+      const tiles = [];
+      for (const row of grid) for (const tile of row) tiles.push(tile);
+      tiles.sort((a, b) => (a.x + a.y) - (b.x + b.y));
+      for (const tile of tiles) drawTile(tile);
+    }
+
+    function drawTile(tile) {
+      const c = tileCenter(tile);
+      const s = toScreen(c.x, c.y, -tile.dug * 40);
+      const theme = layerThemes[(tile.depth - 1) % layerThemes.length];
+      const hpRatio = tile.hp / tile.maxHp;
+      const z = tile.dug * 22;
+
+      ctx.save();
+      ctx.translate(s.x, s.y + z);
+      drawIsoDiamond(theme.top, theme.side);
+      if (tile.depth === 1) drawGrass();
+      if (hpRatio < .7) drawCracks(1 - hpRatio, theme.crack);
+      if (tile.gemIndex >= 0 && hpRatio < .28) drawHint(gemFamilies[tile.gemIndex].color, tile.sparkle);
+      ctx.restore();
+    }
+
+    function drawIsoDiamond(top, side) {
+      ctx.beginPath();
+      ctx.moveTo(0, -TILE_H / 2);
+      ctx.lineTo(TILE_W / 2, 0);
+      ctx.lineTo(0, TILE_H / 2);
+      ctx.lineTo(-TILE_W / 2, 0);
+      ctx.closePath();
+      ctx.fillStyle = top;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(20, 22, 20, .28)";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-TILE_W / 2, 0);
+      ctx.lineTo(0, TILE_H / 2);
+      ctx.lineTo(0, TILE_H / 2 + 18);
+      ctx.lineTo(-TILE_W / 2, 18);
+      ctx.closePath();
+      ctx.fillStyle = side;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(TILE_W / 2, 0);
+      ctx.lineTo(0, TILE_H / 2);
+      ctx.lineTo(0, TILE_H / 2 + 18);
+      ctx.lineTo(TILE_W / 2, 18);
+      ctx.closePath();
+      ctx.fillStyle = shade(side, -18);
+      ctx.fill();
+    }
+
+    function drawGrass() {
+      ctx.strokeStyle = "rgba(39, 104, 45, .7)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        const x = -26 + i * 18;
+        ctx.beginPath();
+        ctx.moveTo(x, -2);
+        ctx.lineTo(x + 5, -13);
+        ctx.stroke();
+      }
+    }
+
+    function drawCracks(amount, color) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1 + amount * 2;
+      ctx.globalAlpha = .35 + amount * .6;
+      ctx.beginPath();
+      ctx.moveTo(-20, -4);
+      ctx.lineTo(-8, 2);
+      ctx.lineTo(0, -11);
+      ctx.moveTo(12, -12);
+      ctx.lineTo(4, 1);
+      ctx.lineTo(21, 7);
+      ctx.moveTo(-7, 13);
+      ctx.lineTo(5, 5);
+      ctx.lineTo(15, 15);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    function drawHint(color, seed) {
+      const pulse = .6 + Math.sin(state.time * 7 + seed) * .25;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    function drawDrops() {
+      for (const drop of state.drops) {
+        const bob = Math.sin(drop.bob) * 5;
+        const s = toScreen(drop.x, drop.y, drop.z + bob);
+        drawGem(s.x, s.y, drop.gem.color, 11);
+      }
+    }
+
+    function drawActors() {
+      if (state.enemy) drawMiner(state.enemy.x, state.enemy.y, "#ba2f3e", "#2b181b", true);
+      drawMiner(state.player.x, state.player.y, "#4c91ff", "#202832", false);
+    }
+
+    function drawMiner(x, y, shirt, pants, angry) {
+      const s = toScreen(x, y, 22);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.fillStyle = "rgba(0,0,0,.22)";
+      ctx.beginPath();
+      ctx.ellipse(0, 22, 20, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = pants;
+      ctx.fillRect(-12, 3, 9, 23);
+      ctx.fillRect(3, 3, 9, 23);
+      ctx.fillStyle = shirt;
+      ctx.fillRect(-15, -21, 30, 28);
+      ctx.fillStyle = "#f1b980";
+      ctx.beginPath();
+      ctx.arc(0, -34, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = angry ? "#d02834" : "#f0c33c";
+      ctx.fillRect(-17, -49, 34, 12);
+      ctx.fillStyle = "#1b1b1b";
+      ctx.fillRect(-10, -36, 4, 4);
+      ctx.fillRect(6, -36, 4, 4);
+      ctx.strokeStyle = "#ddd6c5";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(12, -13);
+      ctx.lineTo(29, -2);
+      ctx.stroke();
+      ctx.strokeStyle = "#76533a";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(29, -2);
+      ctx.lineTo(40, -17);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      for (const p of state.particles) {
+        const s = toScreen(p.x, p.y, p.z);
+        ctx.globalAlpha = clamp(p.life / .55, 0, 1);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(s.x - 2, s.y - 2, 4, 4);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function drawReticle() {
+      const target = screenToWorld(mouse.x, mouse.y);
+      const tile = tileAtWorld(target.x, target.y);
+      if (!tile) return;
+      const center = tileCenter(tile);
+      const s = toScreen(center.x, center.y, 10);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.strokeStyle = keys.has("Space") ? "#ffd166" : "rgba(255,255,255,.75)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -TILE_H / 2 - 8);
+      ctx.lineTo(TILE_W / 2 + 8, 0);
+      ctx.lineTo(0, TILE_H / 2 + 8);
+      ctx.lineTo(-TILE_W / 2 - 8, 0);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawGem(x, y, color, size) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, -size);
+      ctx.lineTo(size, -2);
+      ctx.lineTo(size * .55, size);
+      ctx.lineTo(-size * .55, size);
+      ctx.lineTo(-size, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.7)";
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawIsoRect(x, y, w, h, top, left, right) {
+      ctx.fillStyle = top;
+      ctx.beginPath();
+      ctx.moveTo(x, y - h / 2);
+      ctx.lineTo(x + w / 2, y);
+      ctx.lineTo(x, y + h / 2);
+      ctx.lineTo(x - w / 2, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = left;
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2, y);
+      ctx.lineTo(x, y + h / 2);
+      ctx.lineTo(x, y + h / 2 + 28);
+      ctx.lineTo(x - w / 2, y + 28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = right;
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2, y);
+      ctx.lineTo(x, y + h / 2);
+      ctx.lineTo(x, y + h / 2 + 28);
+      ctx.lineTo(x + w / 2, y + 28);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function shade(hex, delta) {
+      const value = hex.replace("#", "");
+      const r = clamp(parseInt(value.slice(0, 2), 16) + delta, 0, 255);
+      const g = clamp(parseInt(value.slice(2, 4), 16) + delta, 0, 255);
+      const b = clamp(parseInt(value.slice(4, 6), 16) + delta, 0, 255);
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    let last = performance.now();
+    function loop(now = performance.now()) {
+      const dt = Math.min(.033, (now - last) / 1000);
+      last = now;
+      update(dt);
+      draw();
+    }
+
+    showMessage(state.message, 3.5);
+    loop();
+  </script>
+</body>
+</html>
